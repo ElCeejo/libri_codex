@@ -12,54 +12,65 @@ local animated_book_form = {
 	"bgcolor[#FFFFFF0A;true]",
 }
 
-function libri_codex.get_open_animation(pl, pr)
-	local left_page = pl or "libri_codex_parchment.png"
-	local right_page = pr or "libri_codex_parchment.png^[transformFX"
+local book_mesh = "libri_codex_animated_book.b3d"
 
-	return string.format(
-		"model[0,0;32,22;libri_animated_book;libri_codex_animated_book.b3d;libri_codex_animated_book.png,%s,%s,%s,%s;0,0;false;false;0,3000;10]",
-		core.formspec_escape(left_page),
-		core.formspec_escape(right_page),
-		"transparency.png",
-		"transparency.png"
-	)
+local texture_list = {
+	MODEL = "libri_codex_animated_book.png",
+	LEFT = libri_codex.left_page,
+	RIGHT = libri_codex.right_page,
+	BLANK = "transparency.png"
+}
+
+local function book_model(frames, pages)
+	local textures = texture_list.MODEL
+	for _, page in ipairs(pages) do
+		textures = textures .. "," .. core.formspec_escape(page)
+	end
+	return "model[" .. table.concat({
+		"0,0",
+		"32,22",
+		"libri_animated_book",
+		book_mesh,
+		textures,
+		"0,0",
+		"false",
+		"false",
+		frames,
+		"10",
+	}, ";") .. "]"
 end
 
-function libri_codex.get_next_page_animation(pl, pr, new_pl, new_pr)
-	local old_left = pl or "libri_codex_parchment.png"
-	local old_right = pr or "libri_codex_parchment.png^[transformFX"
-	local new_left = new_pl or "libri_codex_parchment.png"
-	local new_right = new_pr or "libri_codex_parchment.png^[transformFX"
-
-	return string.format(
-		"model[0,0;32,22;libri_animated_book;libri_codex_animated_book.b3d;libri_codex_animated_book.png,%s,%s,%s,%s;0,0;false;false;6001,9000;10]",
-		core.formspec_escape(old_left),
-		core.formspec_escape(new_right),
-		core.formspec_escape(old_right),
-		core.formspec_escape(new_left)
-
-	)
+local function formspec_anim_open(left_page, right_page)
+	return book_model("0,3000", {
+		left_page or texture_list.LEFT,
+		right_page or texture_list.RIGHT,
+		texture_list.BLANK,
+		texture_list.BLANK
+	})
 end
 
-function libri_codex.get_last_page_animation(pl, pr, new_pl, new_pr)
-	local old_left = pl or "libri_codex_parchment.png"
-	local old_right = pr or "libri_codex_parchment.png^[transformFX"
-	local new_left = new_pl or "libri_codex_parchment.png"
-	local new_right = new_pr or "libri_codex_parchment.png^[transformFX"
+local function formspec_anim_last(left_page, right_page, next_left, next_right)
+	return book_model("3001,6000", {
+		left_page or texture_list.LEFT,
+		next_right or texture_list.RIGHT,
+		right_page or texture_list.RIGHT,
+		next_left or texture_list.LEFT
+	})
+end
 
-	return string.format(
-		"model[0,0;32,22;libri_animated_book;libri_codex_animated_book.b3d;libri_codex_animated_book.png,%s,%s,%s,%s;0,0;false;false;3001,6000;10]",
-		core.formspec_escape(old_left),
-		core.formspec_escape(new_right),
-		core.formspec_escape(old_right),
-		core.formspec_escape(new_left)
-	)
+local function formspec_anim_next(left_page, right_page, next_left, next_right)
+	return book_model("6001,9000", {
+		left_page or texture_list.LEFT,
+		next_right or texture_list.RIGHT,
+		right_page or texture_list.RIGHT,
+		next_left or texture_list.LEFT
+	})
 end
 
 function libri_codex.register_libri(name, def)
 
-	local button_last = "button[2,16;1,1;" .. name:split(":")[2] .. "_button_last;<-]"
-	local button_next = "button[28,16;1,1;" .. name:split(":")[2] .. "_button_next;->]"
+	local button_last = "button[2,16;1,1;libri_last;<-]"
+	local button_next = "button[28,16;1,1;libri_next;->]"
 
 	def.initial_page = def.initial_page or "libri_codex:blank"
 
@@ -80,9 +91,9 @@ function libri_codex.register_libri(name, def)
 
 		local player_name = player:get_player_name()
 
-		local init_left_page, init_right_page = libri_codex.get_page(def.initial_page)
+		local init_left_page, init_right_page = libri_codex.get_page(pages[1] or def.initial_page)
 		local animation = table.copy(animated_book_form)
-		table.insert(animation, libri_codex.get_open_animation(
+		table.insert(animation, formspec_anim_open(
 				init_left_page,
 				init_right_page
 			)
@@ -110,9 +121,11 @@ function libri_codex.register_libri(name, def)
 	minetest.register_on_player_receive_fields(function(player, formname, fields)
 		local player_name = player and player:get_player_name()
 
-		if not formname:match("^" .. name) then return end
+		if formname:sub(1, #name + 1) ~= name .. "_" then return end
 
 		local current_session = libri_codex.players[player_name]
+		if not current_session then return end
+
 		local page_index = current_session.page_index
 		local itemstack = current_session.itemstack
 
@@ -125,7 +138,7 @@ function libri_codex.register_libri(name, def)
 
 		local pages = libri_codex.get_pages_from_book(itemstack)
 
-		if fields[name:split(":")[2] .. "_button_last"]
+		if fields["libri_last"]
 		and page_index > 1 then
 			local new_index = page_index - 1
 			local old_page = pages[page_index]
@@ -135,7 +148,7 @@ function libri_codex.register_libri(name, def)
 			local new_left, new_right = libri_codex.get_page(new_page)
 
 			local animation = table.copy(animated_book_form)
-			table.insert(animation, libri_codex.get_last_page_animation(
+			table.insert(animation, formspec_anim_last(
 					new_left,
 					new_right,
 					old_left,
@@ -155,7 +168,7 @@ function libri_codex.register_libri(name, def)
 			return
 		end
 
-		if fields[name:split(":")[2] .. "_button_next"]
+		if fields["libri_next"]
 		and page_index < #pages then
 			local new_index = page_index + 1
 			local old_page = pages[page_index]
@@ -166,7 +179,7 @@ function libri_codex.register_libri(name, def)
 
 
 			local animation = table.copy(animated_book_form)
-			table.insert(animation, libri_codex.get_next_page_animation(
+			table.insert(animation, formspec_anim_next(
 					old_left,
 					old_right,
 					new_left,
@@ -199,6 +212,10 @@ function libri_codex.add_page_to_book(itemstack, name, index)
 
 	local current_pages = core.deserialize(itemstack:get_meta():get_string("libri_pages")) or {}
 
+	for _, page in ipairs(current_pages) do
+		if page == name then return itemstack end
+	end
+
 	table.insert(current_pages, (index or #current_pages + 1), name)
 
 	itemstack:get_meta():set_string("libri_pages", core.serialize(current_pages))
@@ -225,6 +242,7 @@ libri_codex.registered_pages = {}
 function libri_codex.register_page(name, def)
 	local new_page = def or {}
 
+	new_page.description = new_page.description or "Unknown Page"
 	new_page.left_base = new_page.left_base or "libri_codex_parchment.png"
 	new_page.right_base = new_page.right_base or "libri_codex_parchment.png^[transformFX"
 

@@ -5,7 +5,7 @@ session_manager.__index = session_manager
 
 -- Start new session
 function session_manager:start_session(player_name, formname, itemstack)
-	local new_session = spec or {
+	local new_session = {
 		player_name = player_name,
 		formname = formname,
 		page_index = 1,
@@ -23,7 +23,7 @@ function session_manager:update(changes)
 	if not changes then return end
 
 	for key, value in pairs(changes) do
-		if self[key] then
+		if self[key] ~= nil then
 			self[key] = value
 		end
 	end
@@ -35,7 +35,6 @@ function session_manager:end_session()
 	core.close_formspec(self.player_name, self.formname)
 	
 	libri_codex.players[self.player_name] = nil
-	self = nil
 end
 
 return session_manager

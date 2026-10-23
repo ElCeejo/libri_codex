@@ -26,3 +26,7 @@ core.register_globalstep(function(dtime)
 		end
 	end
 end)
+
+core.register_on_leaveplayer(function(player)
+	libri_codex.players[player:get_player_name()] = nil
+end)

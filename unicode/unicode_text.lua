@@ -16,25 +16,24 @@ font:load_glyphs(
 font:load_glyphs(
    io.lines(modpath .. "/unicode/unifont_upper.hex")
 )
-font:load_glyphs(
-   io.lines(modpath .. "/unicode/plane00csur.hex")
-)
-font:load_glyphs(
-   io.lines(modpath .. "/unicode/plane0Fcsur.hex")
-)
 
-local function wrap_text_by_chars(text, max_chars)
+local function utf8_len(str) return #str:gsub("[\128-\191]", "") end
+
+local function wrap_text_by_chars(text, max_characters)
 	local lines = {}
 	local line = ""
+	local line_len = 0
 
 	for word in text:gmatch("%S+") do
-		if #line == 0 then
-			line = word
-		elseif #line + 1 + #word <= max_chars then
-			line = line .. " " .. word
+		local word_len = utf8_len(word)
+
+		if line_len == 0 then
+			line, line_len = word, word_len
+		elseif line_len + 1 + word_len <= max_characters then
+			line, line_len = line .. " " .. word, line_len + 1 + word_len
 		else
 			table.insert(lines, line)
-			line = word
+			line, line_len = word, word_len
 		end
 	end
 
@@ -46,8 +45,10 @@ local function wrap_text_by_chars(text, max_chars)
 end
 
 
-function libri_codex.text_to_texture(text, hex_color)
-	local image = tga_encoder.image(font:render_text(wrap_text_by_chars(text, 32)))
+function libri_codex.text_to_texture(text, hex_color, max_characters)
+	local image = tga_encoder.image(
+		font:render_text(wrap_text_by_chars(text, max_characters or 32))
+	)
 	image:encode({
 		colormap = {},
 		compression = "RLE",
@@ -56,5 +57,5 @@ function libri_codex.text_to_texture(text, hex_color)
 	local height = image.height
 	local width = image.width
 	local image_string = core.encode_base64(image.data)
-	return "\\[png\\:" .. image_string .. "\\^\\[multiply\\:" .. (hex_color or "#000000"), width, height
+	return "[png:" .. image_string .. "^[multiply:" .. (hex_color or "#000000"), width, height
 end
